@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+actions_log.jsonl
+.pytest_cache/
+
+temp
+
+AGENTS.md
+CLAUDE.md
+HANDBOOK.md
