@@ -145,6 +145,10 @@ def string(**rules):
     return {"type": "string", **rules}
 
 
+def student_id():
+    return string(description="Student ID such as 'ST001', from list_students.")
+
+
 def schema(properties, required=()):
     return {
         "type": "object",
@@ -155,58 +159,160 @@ def schema(properties, required=()):
 
 
 # name -> {"description": str, "parameters": JSON schema, "function": f(caller_id, role, args)}
+# The descriptions are read by the model that picks which tool to call.
 TOOLS = {
     "list_students": {
-        "description": "List the students the caller can act for.",
-        "parameters": schema({"name": string()}),
+        "description": (
+            "List the students the signed-in user may act for (a teen: themselves; a parent: their "
+            "children; a coach: assigned students). Call this first whenever you need a student_id, "
+            "for example when the user says a child's name. Not for looking up anyone else. "
+            "Returns student_id, name, grade, coach_id and status (active or paused); no contact "
+            "details. An empty list means no visible student matches. "
+            "needs_clarification: several students match the name; the message lists them, so ask "
+            "the user which one. forbidden: the signed-in identity is not valid; do not retry."
+        ),
+        "parameters": schema({
+            "name": string(description="Optional. A full name or one word of it, e.g. 'Aarav'."),
+        }),
         "function": list_students,
     },
     "get_roadmap": {
-        "description": "Goals and milestones for a student.",
-        "parameters": schema({"student_id": string()}, ["student_id"]),
+        "description": (
+            "Get a student's goals and milestones: what is done, in progress, not started and "
+            "overdue. Use for 'what's left on the roadmap?'. For what happened week to week use "
+            "get_progress; for meetings use list_sessions. Each milestone has status, due_date and "
+            "overdue. Statuses may be out of date, so mention the updated_at date. "
+            "not_found: unknown student, or the student has no roadmap yet; say so and do not "
+            "invent one. forbidden: the user has no access to this student; do not retry."
+        ),
+        "parameters": schema({"student_id": student_id()}, ["student_id"]),
         "function": get_roadmap,
     },
     "list_sessions": {
-        "description": "A student's sessions.",
+        "description": (
+            "List a student's sessions, earliest first. Use for 'when is my next session?' and to "
+            "get the session_id needed by reschedule_session. The first upcoming result is the next "
+            "session. Times are IST (+05:30). summary is the note shared with the family; null means "
+            "none was shared. A past session still marked 'scheduled' has not been updated, so do "
+            "not claim it was or was not attended. "
+            "not_found: unknown student. forbidden: the user has no access to this student; do not "
+            "retry. invalid_request: bad status value."
+        ),
         "parameters": schema(
-            {"student_id": string(), "status": string(enum=policy.SESSION_STATUS_FILTERS)},
+            {
+                "student_id": student_id(),
+                "status": string(
+                    enum=policy.SESSION_STATUS_FILTERS,
+                    description=(
+                        "'upcoming': scheduled and not yet started. 'past': already started. "
+                        "Omit for all sessions, including cancelled ones."
+                    ),
+                ),
+            },
             ["student_id"],
         ),
         "function": list_sessions,
     },
     "get_progress": {
-        "description": "Progress entries for a student.",
-        "parameters": schema({"student_id": string(), "from": string(), "to": string()}, ["student_id"]),
+        "description": (
+            "Get dated progress entries written about a student, earliest first. Use for 'how is my "
+            "child doing?' or 'what happened in November?'. Not for goals or milestones (use "
+            "get_roadmap). An empty list means nothing was logged in that range; say that, not that "
+            "no work was done. not_found: unknown student. forbidden: no access; do not retry. "
+            "invalid_request: a date is not YYYY-MM-DD, or from is after to."
+        ),
+        "parameters": schema(
+            {
+                "student_id": student_id(),
+                "from": string(format="date", description="Optional. First day to include, YYYY-MM-DD."),
+                "to": string(format="date", description="Optional. Last day to include, YYYY-MM-DD."),
+            },
+            ["student_id"],
+        ),
         "function": get_progress,
     },
     "search_faqs": {
-        "description": "Search programme FAQs.",
-        "parameters": schema({"query": string()}, ["query"]),
+        "description": (
+            "Search programme FAQs: policies, fees, refunds, session length, rescheduling rules, "
+            "breaks, workshops, app and support. Use for general questions, not for one student's "
+            "data. Results are best match first; check that the question really answers the user's. "
+            "An empty list means the FAQs do not cover it: say you do not know and offer "
+            "escalate_to_coach. Do not answer from your own knowledge. "
+            "invalid_request: query is missing or empty."
+        ),
+        "parameters": schema(
+            {"query": string(description="Short keywords or the user's question, e.g. 'refund policy'.")},
+            ["query"],
+        ),
         "function": search_faqs,
     },
     "reschedule_session": {
-        "description": "Move a session to a new time.",
+        "description": (
+            "Move one session to a new time. This changes the family's calendar: call it only after "
+            "the user has named the session and the exact new date and time and asked for the move. "
+            "Get session_id from list_sessions. Refused with invalid_request (the message names the "
+            "rule; tell the user and do not retry unchanged) when: the student is paused; the session "
+            "is not scheduled; the current or new time is less than 12 hours away; the new time is "
+            "30 December to 3 January, overlaps another session or equals the current one; or 3 "
+            "reschedules were already made this month. The mentor's availability is not checked. "
+            "not_found: unknown session. forbidden: no access; do not retry."
+        ),
         "parameters": schema(
-            {"session_id": string(), "new_datetime": string()}, ["session_id", "new_datetime"]
+            {
+                "session_id": string(description="From list_sessions, e.g. 'S005'."),
+                "new_datetime": string(
+                    format="date-time",
+                    description=(
+                        "ISO 8601 with timezone, e.g. '2026-12-28T17:30:00+05:30'. Use +05:30 unless "
+                        "the user states another timezone. Do not guess a missing date or time."
+                    ),
+                ),
+            },
+            ["session_id", "new_datetime"],
         ),
         "function": reschedule_session,
     },
     "escalate_to_coach": {
-        "description": "Create a task for the student's coach.",
+        "description": (
+            "Create a task for the student's coach. Use when a human needs to act: changing mentor, "
+            "a scheduling problem the tools cannot solve, a wellbeing concern, billing, a complaint "
+            "needing follow-up, or a question the FAQs do not answer. Each call creates a new task, "
+            "so call once per issue. It sends no message; do not tell the user the coach has been "
+            "contacted, only that a task was created. To only record an opinion use log_feedback. "
+            "not_found: unknown student. forbidden: no access; do not retry. invalid_request: bad "
+            "reason, or summary empty or too long."
+        ),
         "parameters": schema(
             {
-                "student_id": string(),
-                "reason": string(enum=policy.ESCALATION_REASONS),
-                "summary": string(maxLength=policy.MAX_SUMMARY_LENGTH),
+                "student_id": student_id(),
+                "reason": string(
+                    enum=policy.ESCALATION_REASONS,
+                    description="The closest category; 'other' if none fits.",
+                ),
+                "summary": string(
+                    maxLength=policy.MAX_SUMMARY_LENGTH,
+                    description="What the coach needs to know, in the user's terms. Facts only.",
+                ),
             },
             ["student_id", "reason", "summary"],
         ),
         "function": escalate_to_coach,
     },
     "log_feedback": {
-        "description": "Record feedback or a complaint.",
+        "description": (
+            "Record the user's feedback or complaint about a student's experience. Use when they "
+            "want it noted. If they need someone to act or reply, use escalate_to_coach. It sends "
+            "nothing to anyone. not_found: unknown student. forbidden: no access; do not retry. "
+            "invalid_request: text empty or too long."
+        ),
         "parameters": schema(
-            {"student_id": string(), "text": string(maxLength=policy.MAX_FEEDBACK_LENGTH)},
+            {
+                "student_id": student_id(),
+                "text": string(
+                    maxLength=policy.MAX_FEEDBACK_LENGTH,
+                    description="The feedback in the user's own words.",
+                ),
+            },
             ["student_id", "text"],
         ),
         "function": log_feedback,
