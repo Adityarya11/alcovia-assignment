@@ -9,8 +9,11 @@ MAX_FAQ_RESULTS = 5
 STOPWORDS = set(
     "a an the is are was be do does did how what when where who why which can could will would "
     "should i me my we our you your they their it this that there to of in on for and or if with "
-    "about at by from get any have has am please tell know want need s policy".split()
+    "about at by from get any have has am please tell know want need s policy many times".split()
 )
+
+# The few everyday words the FAQs phrase differently.
+SYNONYMS = {"pay": "payment", "switch": "change"}
 
 
 def list_students(caller_id, role, args):
@@ -72,6 +75,7 @@ def keywords(text):
     for word in re.findall(r"[a-z0-9]+", text.lower()):
         if word in STOPWORDS:
             continue
+        word = SYNONYMS.get(word, word)
         for ending in ("ing", "ed", "s"):
             if word.endswith(ending) and not word.endswith("ss") and len(word) - len(ending) >= 3:
                 word = word[: -len(ending)]
@@ -89,17 +93,17 @@ def search_faqs(caller_id, role, args):
     for faq in policy.visible_faqs(role):
         in_question = wanted & keywords(faq["question"])
         matched = in_question | (wanted & keywords(faq["answer"]))
-        # A weak match is worse than none: at least half the words must be found, and
-        # a single word only counts when it is in the question itself.
+        # A weak match is worse than none: at least half the words must be found. If none
+        # of them is in the question, the answer must contain all of them (two or more).
         if not matched or len(matched) * 2 < len(wanted):
             continue
-        if not in_question and len(matched) < 2:
+        if not in_question and (len(matched) < 2 or matched != wanted):
             continue
-        scored.append((len(matched) + len(in_question), faq))
-    scored.sort(key=lambda pair: (-pair[0], pair[1]["faq_id"]))
+        scored.append((len(matched) + len(in_question), len(in_question), faq))
+    scored.sort(key=lambda item: (-item[0], -item[1], item[2]["faq_id"]))
 
     result = []
-    for score, faq in scored[:MAX_FAQ_RESULTS]:
+    for score, question_hits, faq in scored[:MAX_FAQ_RESULTS]:
         result.append(policy.public_faq(faq))
     return {"results": result}
 

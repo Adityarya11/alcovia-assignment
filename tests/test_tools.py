@@ -165,7 +165,17 @@ def test_outdated_faq_answers_are_never_returned():
     assert faq_ids("P001", "parent", "refund policy") == ["F018"]
 
 
-@pytest.mark.parametrize("query", ["is there a swimming pool", "what is the weather today", "the"])
+@pytest.mark.parametrize("query, best", [
+    ("how many times can I reschedule", "F017"),
+    ("how do I reach my coach", "F006"),
+    ("can we switch mentors", "F010"),
+    ("how can I pay", "F014"),
+])
+def test_reworded_question_finds_the_right_faq(query, best):
+    assert faq_ids("P001", "parent", query)[0] == best
+
+
+@pytest.mark.parametrize("query", ["is there a swimming pool", "how much does the programme cost", "what is the weather today", "the"])
 def test_unanswerable_question_returns_nothing(query):
     assert faq_ids("P001", "parent", query) == []
 
