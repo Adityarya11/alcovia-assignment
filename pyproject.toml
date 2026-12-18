@@ -1,7 +1,7 @@
 [project]
 name = "sde-intern-take-home-main"
 version = "0.1.0"
-description = "Add your description here"
+description = "Tool layer for the Alcovia assistant"
 readme = "README.md"
 requires-python = ">=3.11.9"
 dependencies = [

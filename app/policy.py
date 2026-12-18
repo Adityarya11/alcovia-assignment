@@ -1,11 +1,12 @@
 import json
-from datetime import timedelta
+from datetime import date, timedelta
 
 from app import store
 from app.store import DB
 
 MIN_NOTICE = timedelta(hours=12)  # F017
 MAX_RESCHEDULES_PER_MONTH = 3  # F017
+SESSION_STATUS_FILTERS = ["upcoming", "past"]
 
 
 class ToolError(Exception):
@@ -82,6 +83,29 @@ def require_session(caller_id, role, session_id):
     return session
 
 
+def match_students(students, name):
+    """Filter by full name or one word of it. Two or more matches must be clarified."""
+    wanted = " ".join(name.split()).lower()
+    if not wanted:
+        return students
+
+    matches = []
+    for student in students:
+        full_name = student["name"].lower()
+        if wanted == full_name or wanted in full_name.split():
+            matches.append(student)
+
+    if len(matches) > 1:
+        candidates = []
+        for student in matches:
+            candidates.append(f"{student['student_id']} {student['name']}")
+        raise ToolError(
+            "needs_clarification",
+            f"Several students match: {', '.join(candidates)}. Ask the user which one they mean.",
+        )
+    return matches
+
+
 # ---- Arguments ----
 
 
@@ -96,7 +120,7 @@ def check_args(args, schema):
     for name in args:
         if name not in properties:
             allowed = ", ".join(properties) or "none"
-            raise invalid_request(f"Unknown argument '{name}'. Allowed: {allowed}.")
+            raise invalid_request(f"Unknown argument {name!r}. Allowed: {allowed}.")
 
     for name in required:
         if name not in args:
@@ -113,6 +137,35 @@ def check_args(args, schema):
             raise invalid_request(f"Argument '{name}' must be one of: {choices}.")
         if "maxLength" in rules and len(value) > rules["maxLength"]:
             raise invalid_request(f"Argument '{name}' is longer than {rules['maxLength']} characters.")
+
+
+def parse_date_range(args):
+    """Read the optional "from" and "to" arguments as strict YYYY-MM-DD dates."""
+    dates = {"from": None, "to": None}
+    for name in dates:
+        if name not in args:
+            continue
+        try:
+            parsed = date.fromisoformat(args[name])
+        except ValueError:
+            parsed = None
+        # fromisoformat also accepts forms like 20261101, so compare the round trip.
+        if parsed is None or parsed.isoformat() != args[name]:
+            raise invalid_request(f"Argument '{name}' must be a date as YYYY-MM-DD.")
+        dates[name] = parsed
+
+    if dates["from"] and dates["to"] and dates["from"] > dates["to"]:
+        raise invalid_request("'from' must not be after 'to'.")
+    return dates["from"], dates["to"]
+
+
+def session_matches_status(session, status):
+    """"upcoming" is scheduled and in the future; "past" has started, whatever its status says."""
+    if status == "upcoming":
+        return session["status"] == "scheduled" and session["start"] > DB["now"]
+    if status == "past":
+        return session["start"] <= DB["now"]
+    return True
 
 
 # ---- Privacy: the only fields that may leave the service ----
@@ -139,6 +192,29 @@ def public_session(session):
         "duration_min": session["duration_min"],
         "status": session["status"],
         "summary": session["summary_for_family"],
+    }
+
+
+def public_roadmap(roadmap):
+    goals = []
+    for goal in roadmap["goals"]:
+        milestones = []
+        for milestone in goal["milestones"]:
+            due = date.fromisoformat(milestone["due_date"])
+            milestones.append({
+                "milestone_id": milestone["milestone_id"],
+                "title": milestone["title"],
+                "status": milestone["status"],
+                "due_date": milestone["due_date"],
+                "overdue": milestone["status"] != "done" and due < DB["now"].date(),
+            })
+        goals.append({"goal_id": goal["goal_id"], "title": goal["title"], "milestones": milestones})
+
+    return {
+        "student_id": roadmap["student_id"],
+        "updated_at": roadmap["updated_at"],
+        "goals": goals,
+        "note": f"Roadmap last updated on {roadmap['updated_at']}; statuses may be out of date.",
     }
 
 

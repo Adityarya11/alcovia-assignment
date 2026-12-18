@@ -36,7 +36,7 @@ def run_tool(name, raw_body):
 
     try:
         body = json.loads(raw_body)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise policy.invalid_request("The request body is not valid JSON.")
     if not isinstance(body, dict):
         raise policy.invalid_request("The request body must be a JSON object.")
