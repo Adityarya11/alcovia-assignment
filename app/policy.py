@@ -172,7 +172,7 @@ def parse_date_range(args):
 
 
 def session_matches_status(session, status):
-    """ "upcoming" is scheduled and in the future; "past" has started, whatever its status says."""
+    """Upcoming means scheduled and not started yet. Past means already started, whatever the status."""
     if status == "upcoming":
         return session["status"] == "scheduled" and session["start"] > DB["now"]
     if status == "past":
@@ -275,9 +275,9 @@ def count_reschedules(student_id):
     with open(store.ACTIONS_LOG, encoding="utf-8") as file:
         for line in file:
             action = json.loads(line)
-            if action["tool"] != "reschedule_session" or not action["at"].startswith(
-                this_month
-            ):
+            if action["tool"] != "reschedule_session":
+                continue
+            if not action["at"].startswith(this_month):
                 continue
             if action["result"]["session"]["student_id"] == student_id:
                 count += 1
@@ -298,10 +298,9 @@ def overlaps_another_session(session, new_start):
     for other in DB["sessions"].values():
         if other["session_id"] == session["session_id"]:
             continue
-        if (
-            other["student_id"] != session["student_id"]
-            or other["status"] != "scheduled"
-        ):
+        if other["student_id"] != session["student_id"]:
+            continue
+        if other["status"] != "scheduled":
             continue
         other_end = other["start"] + timedelta(minutes=other["duration_min"])
         if new_start < other_end and other["start"] < new_end:

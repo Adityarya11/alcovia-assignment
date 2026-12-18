@@ -22,7 +22,7 @@ def list_tools():
     return listing
 
 
-# Only documents the body for /docs; parsing below stays manual.
+# Body schema for the /docs page. The body itself is still parsed by hand in call_tool.
 CALL_BODY_DOCS = {
     "requestBody": {
         "required": True,

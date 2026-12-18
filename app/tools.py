@@ -168,8 +168,8 @@ def search_faqs(caller_id, role, args):
     scored.sort(key=lambda item: (-item[0], -item[1], item[2]["faq_id"]))
 
     result = []
-    for score, question_hits, faq in scored[:MAX_FAQ_RESULTS]:
-        result.append(policy.public_faq(faq))
+    for item in scored[:MAX_FAQ_RESULTS]:
+        result.append(policy.public_faq(item[2]))
     return {"results": result}
 
 
