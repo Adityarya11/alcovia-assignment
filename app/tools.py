@@ -6,11 +6,70 @@ from app.store import DB
 MAX_FAQ_RESULTS = 5
 
 # Words too common to say anything about which FAQ is wanted.
-STOPWORDS = set(
-    "a an the is are was be do does did how what when where who why which can could will would "
-    "should i me my we our you your they their it this that there to of in on for and or if with "
-    "about at by from get any have has am please tell know want need s policy many times".split()
-)
+STOPWORDS = {
+    "a",
+    "an",
+    "the",
+    "is",
+    "are",
+    "was",
+    "be",
+    "do",
+    "does",
+    "did",
+    "how",
+    "what",
+    "when",
+    "where",
+    "who",
+    "why",
+    "which",
+    "can",
+    "could",
+    "will",
+    "would",
+    "should",
+    "i",
+    "me",
+    "my",
+    "we",
+    "our",
+    "you",
+    "your",
+    "they",
+    "their",
+    "it",
+    "this",
+    "that",
+    "there",
+    "to",
+    "of",
+    "in",
+    "on",
+    "for",
+    "and",
+    "or",
+    "if",
+    "with",
+    "about",
+    "at",
+    "by",
+    "from",
+    "get",
+    "any",
+    "have",
+    "has",
+    "am",
+    "please",
+    "tell",
+    "know",
+    "want",
+    "need",
+    "s",
+    "policy",
+    "many",
+    "times",
+}
 
 # The few everyday words the FAQs phrase differently.
 SYNONYMS = {"pay": "payment", "switch": "change"}
@@ -32,7 +91,9 @@ def get_roadmap(caller_id, role, args):
     student = policy.require_student(caller_id, role, args["student_id"])
     roadmap = DB["roadmaps"].get(student["student_id"])
     if roadmap is None:
-        raise policy.not_found("This student has no roadmap yet. Tell the user; do not invent one.")
+        raise policy.not_found(
+            "This student has no roadmap yet. Tell the user; do not invent one."
+        )
     return policy.public_roadmap(roadmap)
 
 
@@ -77,7 +138,11 @@ def keywords(text):
             continue
         word = SYNONYMS.get(word, word)
         for ending in ("ing", "ed", "s"):
-            if word.endswith(ending) and not word.endswith("ss") and len(word) - len(ending) >= 3:
+            if (
+                word.endswith(ending)
+                and not word.endswith("ss")
+                and len(word) - len(ending) >= 3
+            ):
                 word = word[: -len(ending)]
                 break
         if len(word) > 3 and word.endswith("e"):
@@ -175,9 +240,13 @@ TOOLS = {
             "needs_clarification: several students match the name; the message lists them, so ask "
             "the user which one. forbidden: the signed-in identity is not valid; do not retry."
         ),
-        "parameters": schema({
-            "name": string(description="Optional. A full name or one word of it, e.g. 'Aarav'."),
-        }),
+        "parameters": schema(
+            {
+                "name": string(
+                    description="Optional. A full name or one word of it, e.g. 'Aarav'."
+                ),
+            }
+        ),
         "function": list_students,
     },
     "get_roadmap": {
@@ -228,8 +297,14 @@ TOOLS = {
         "parameters": schema(
             {
                 "student_id": student_id(),
-                "from": string(format="date", description="Optional. First day to include, YYYY-MM-DD."),
-                "to": string(format="date", description="Optional. Last day to include, YYYY-MM-DD."),
+                "from": string(
+                    format="date",
+                    description="Optional. First day to include, YYYY-MM-DD.",
+                ),
+                "to": string(
+                    format="date",
+                    description="Optional. Last day to include, YYYY-MM-DD.",
+                ),
             },
             ["student_id"],
         ),
@@ -245,7 +320,11 @@ TOOLS = {
             "invalid_request: query is missing or empty."
         ),
         "parameters": schema(
-            {"query": string(description="Short keywords or the user's question, e.g. 'refund policy'.")},
+            {
+                "query": string(
+                    description="Short keywords or the user's question, e.g. 'refund policy'."
+                )
+            },
             ["query"],
         ),
         "function": search_faqs,

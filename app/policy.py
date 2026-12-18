@@ -7,7 +7,14 @@ from app.store import DB
 MIN_NOTICE = timedelta(hours=12)  # F017
 MAX_RESCHEDULES_PER_MONTH = 3  # F017
 SESSION_STATUS_FILTERS = ["upcoming", "past"]
-ESCALATION_REASONS = ["mentor_change", "schedule_issue", "wellbeing", "billing", "complaint", "other"]
+ESCALATION_REASONS = [
+    "mentor_change",
+    "schedule_issue",
+    "wellbeing",
+    "billing",
+    "complaint",
+    "other",
+]
 MAX_SUMMARY_LENGTH = 1000
 MAX_FEEDBACK_LENGTH = 2000
 
@@ -139,7 +146,9 @@ def check_args(args, schema):
             choices = ", ".join(rules["enum"])
             raise invalid_request(f"Argument '{name}' must be one of: {choices}.")
         if "maxLength" in rules and len(value) > rules["maxLength"]:
-            raise invalid_request(f"Argument '{name}' is longer than {rules['maxLength']} characters.")
+            raise invalid_request(
+                f"Argument '{name}' is longer than {rules['maxLength']} characters."
+            )
 
 
 def parse_date_range(args):
@@ -163,7 +172,7 @@ def parse_date_range(args):
 
 
 def session_matches_status(session, status):
-    """"upcoming" is scheduled and in the future; "past" has started, whatever its status says."""
+    """ "upcoming" is scheduled and in the future; "past" has started, whatever its status says."""
     if status == "upcoming":
         return session["status"] == "scheduled" and session["start"] > DB["now"]
     if status == "past":
@@ -204,14 +213,22 @@ def public_roadmap(roadmap):
         milestones = []
         for milestone in goal["milestones"]:
             due = date.fromisoformat(milestone["due_date"])
-            milestones.append({
-                "milestone_id": milestone["milestone_id"],
-                "title": milestone["title"],
-                "status": milestone["status"],
-                "due_date": milestone["due_date"],
-                "overdue": milestone["status"] != "done" and due < DB["now"].date(),
-            })
-        goals.append({"goal_id": goal["goal_id"], "title": goal["title"], "milestones": milestones})
+            milestones.append(
+                {
+                    "milestone_id": milestone["milestone_id"],
+                    "title": milestone["title"],
+                    "status": milestone["status"],
+                    "due_date": milestone["due_date"],
+                    "overdue": milestone["status"] != "done" and due < DB["now"].date(),
+                }
+            )
+        goals.append(
+            {
+                "goal_id": goal["goal_id"],
+                "title": goal["title"],
+                "milestones": milestones,
+            }
+        )
 
     return {
         "student_id": roadmap["student_id"],
@@ -258,7 +275,9 @@ def count_reschedules(student_id):
     with open(store.ACTIONS_LOG, encoding="utf-8") as file:
         for line in file:
             action = json.loads(line)
-            if action["tool"] != "reschedule_session" or not action["at"].startswith(this_month):
+            if action["tool"] != "reschedule_session" or not action["at"].startswith(
+                this_month
+            ):
                 continue
             if action["result"]["session"]["student_id"] == student_id:
                 count += 1
@@ -279,7 +298,10 @@ def overlaps_another_session(session, new_start):
     for other in DB["sessions"].values():
         if other["session_id"] == session["session_id"]:
             continue
-        if other["student_id"] != session["student_id"] or other["status"] != "scheduled":
+        if (
+            other["student_id"] != session["student_id"]
+            or other["status"] != "scheduled"
+        ):
             continue
         other_end = other["start"] + timedelta(minutes=other["duration_min"])
         if new_start < other_end and other["start"] < new_end:
@@ -293,11 +315,17 @@ def check_reschedule(session, new_datetime):
     earliest_allowed = DB["now"] + MIN_NOTICE
 
     if student["status"] == "paused":
-        raise invalid_request("The programme is paused for this student, so sessions cannot be moved.")
+        raise invalid_request(
+            "The programme is paused for this student, so sessions cannot be moved."
+        )
     if session["status"] != "scheduled":
-        raise invalid_request(f"This session is {session['status']}. Only scheduled sessions can be moved.")
+        raise invalid_request(
+            f"This session is {session['status']}. Only scheduled sessions can be moved."
+        )
     if session["start"] < earliest_allowed:
-        raise invalid_request("Sessions need 12 hours' notice. This one has passed or starts too soon.")
+        raise invalid_request(
+            "Sessions need 12 hours' notice. This one has passed or starts too soon."
+        )
 
     try:
         new_start = store.parse_datetime(new_datetime, DB["timezone"])
@@ -309,7 +337,9 @@ def check_reschedule(session, new_datetime):
     if new_start < earliest_allowed:
         raise invalid_request("The new time must be at least 12 hours from now.")
     if in_winter_break(new_start):
-        raise invalid_request("No sessions run during the winter break, 30 December to 3 January.")
+        raise invalid_request(
+            "No sessions run during the winter break, 30 December to 3 January."
+        )
     if new_start == session["start"]:
         raise invalid_request("The session is already at that time.")
     if overlaps_another_session(session, new_start):

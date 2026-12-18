@@ -12,15 +12,43 @@ app = FastAPI()
 def list_tools():
     listing = []
     for name, tool in TOOLS.items():
-        listing.append({
-            "name": name,
-            "description": tool["description"],
-            "parameters": tool["parameters"],
-        })
+        listing.append(
+            {
+                "name": name,
+                "description": tool["description"],
+                "parameters": tool["parameters"],
+            }
+        )
     return listing
 
 
-@app.post("/tools/{name}")
+# Only documents the body for /docs; parsing below stays manual.
+CALL_BODY_DOCS = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            "application/json": {
+                "schema": {
+                    "type": "object",
+                    "required": ["caller_id", "role", "args"],
+                    "properties": {
+                        "caller_id": {"type": "string"},
+                        "role": {"type": "string", "enum": ["teen", "parent", "coach"]},
+                        "args": {"type": "object"},
+                    },
+                },
+                "example": {
+                    "caller_id": "P001",
+                    "role": "parent",
+                    "args": {},
+                },
+            }
+        },
+    }
+}
+
+
+@app.post("/tools/{name}", openapi_extra=CALL_BODY_DOCS)
 async def call_tool(name: str, request: Request):
     # The body is parsed by hand so that bad input gets our error format, not FastAPI's 422.
     try:
