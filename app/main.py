@@ -1,0 +1,55 @@
+import json
+
+from fastapi import FastAPI, Request
+
+from app import policy, store
+from app.tools import TOOLS
+
+app = FastAPI()
+
+
+@app.get("/tools")
+def list_tools():
+    listing = []
+    for name, tool in TOOLS.items():
+        listing.append({
+            "name": name,
+            "description": tool["description"],
+            "parameters": tool["parameters"],
+        })
+    return listing
+
+
+@app.post("/tools/{name}")
+async def call_tool(name: str, request: Request):
+    # The body is parsed by hand so that bad input gets our error format, not FastAPI's 422.
+    try:
+        data = run_tool(name, await request.body())
+    except policy.ToolError as error:
+        return {"ok": False, "error": {"code": error.code, "message": error.message}}
+    return {"ok": True, "data": data}
+
+
+def run_tool(name, raw_body):
+    if name not in TOOLS:
+        raise policy.not_found("Unknown tool. GET /tools lists the available tools.")
+
+    try:
+        body = json.loads(raw_body)
+    except ValueError:
+        raise policy.invalid_request("The request body is not valid JSON.")
+    if not isinstance(body, dict):
+        raise policy.invalid_request("The request body must be a JSON object.")
+
+    tool = TOOLS[name]
+    role = body.get("role")
+    caller_id = policy.identify(body.get("caller_id"), role)
+    args = body.get("args")
+    policy.check_args(args, tool["parameters"])
+    return tool["function"](caller_id, role, args)
+
+
+@app.post("/reset")
+def reset():
+    store.reset()
+    return {"ok": True, "data": {}}
