@@ -7,6 +7,9 @@ from app.store import DB
 MIN_NOTICE = timedelta(hours=12)  # F017
 MAX_RESCHEDULES_PER_MONTH = 3  # F017
 SESSION_STATUS_FILTERS = ["upcoming", "past"]
+ESCALATION_REASONS = ["mentor_change", "schedule_issue", "wellbeing", "billing", "complaint", "other"]
+MAX_SUMMARY_LENGTH = 1000
+MAX_FEEDBACK_LENGTH = 2000
 
 
 class ToolError(Exception):

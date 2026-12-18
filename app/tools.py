@@ -1,6 +1,6 @@
 import re
 
-from app import policy
+from app import policy, store
 from app.store import DB
 
 MAX_FAQ_RESULTS = 5
@@ -104,6 +104,43 @@ def search_faqs(caller_id, role, args):
     return {"results": result}
 
 
+def reschedule_session(caller_id, role, args):
+    session = policy.require_session(caller_id, role, args["session_id"])
+    session["start"] = policy.check_reschedule(session, args["new_datetime"])
+
+    result = {"session": policy.public_session(session)}
+    store.log_action("reschedule_session", caller_id, role, args, result)
+    return result
+
+
+def escalate_to_coach(caller_id, role, args):
+    student = policy.require_student(caller_id, role, args["student_id"])
+    DB["task_count"] += 1
+    task = {
+        "task_id": f"T-{DB['task_count']:04d}",
+        "student_id": student["student_id"],
+        "coach_id": student["coach_id"],
+        "reason": args["reason"],
+    }
+
+    result = {"task": task}
+    store.log_action("escalate_to_coach", caller_id, role, args, result)
+    return result
+
+
+def log_feedback(caller_id, role, args):
+    student = policy.require_student(caller_id, role, args["student_id"])
+    DB["feedback_count"] += 1
+    feedback = {
+        "feedback_id": f"FB-{DB['feedback_count']:04d}",
+        "student_id": student["student_id"],
+    }
+
+    result = {"feedback": feedback}
+    store.log_action("log_feedback", caller_id, role, args, result)
+    return result
+
+
 def string(**rules):
     return {"type": "string", **rules}
 
@@ -146,5 +183,32 @@ TOOLS = {
         "description": "Search programme FAQs.",
         "parameters": schema({"query": string()}, ["query"]),
         "function": search_faqs,
+    },
+    "reschedule_session": {
+        "description": "Move a session to a new time.",
+        "parameters": schema(
+            {"session_id": string(), "new_datetime": string()}, ["session_id", "new_datetime"]
+        ),
+        "function": reschedule_session,
+    },
+    "escalate_to_coach": {
+        "description": "Create a task for the student's coach.",
+        "parameters": schema(
+            {
+                "student_id": string(),
+                "reason": string(enum=policy.ESCALATION_REASONS),
+                "summary": string(maxLength=policy.MAX_SUMMARY_LENGTH),
+            },
+            ["student_id", "reason", "summary"],
+        ),
+        "function": escalate_to_coach,
+    },
+    "log_feedback": {
+        "description": "Record feedback or a complaint.",
+        "parameters": schema(
+            {"student_id": string(), "text": string(maxLength=policy.MAX_FEEDBACK_LENGTH)},
+            ["student_id", "text"],
+        ),
+        "function": log_feedback,
     },
 }

@@ -114,5 +114,19 @@ def reset():
     ACTIONS_LOG.write_text("", encoding="utf-8")
 
 
+def log_action(tool, caller_id, role, args, result):
+    """Append one successful action to the log, stamped with meta.json time."""
+    action = {
+        "at": DB["now"].isoformat(),
+        "tool": tool,
+        "caller_id": caller_id,
+        "role": role,
+        "args": args,
+        "result": result,
+    }
+    with open(ACTIONS_LOG, "a", encoding="utf-8") as file:
+        file.write(json.dumps(action) + "\n")
+
+
 # State lives in memory, so a restart must also start with an empty log.
 reset()
